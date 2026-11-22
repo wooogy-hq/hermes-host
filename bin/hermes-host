@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# One Hermes Agent per container, one data dir per instance.
+#
+#   hermes-host up <name>          create/start hermes-<name> (gateway mode)
+#   hermes-host setup <name>       interactive `hermes setup` inside it (needs a TTY)
+#   hermes-host hermes <name> …    any hermes CLI command, e.g. `auth add openai-codex`
+#   hermes-host restart <name>     restart after changing config or tokens
+#   hermes-host logs <name> [-f]
+#   hermes-host down <name>        stop and remove the container; data stays
+#   hermes-host upgrade <name>     recreate on the image pinned below
+#   hermes-host ls
+#
+# Why a container per instance and not Hermes profiles in one container: OAuth
+# logins (ChatGPT/Codex, Anthropic) are shared by every profile of one Hermes
+# home, and the agent can read the whole home. A business agent with its own
+# accounts, bot and secrets gets its own home, so nothing crosses over.
+set -euo pipefail
+
+# Bump deliberately: pick a tag from https://hub.docker.com/r/nousresearch/hermes-agent/tags
+# and pin its digest, so a re-pull can never change what runs.
+IMAGE=${HERMES_IMAGE:-nousresearch/hermes-agent:v0.23.3@sha256:3e9fe4c6ef36490f43aa0d0d80f9df64e9c92a576eee3042f1a97c8813c05355}
+ROOT=${HERMES_ROOT:-$HOME/hermes}
+MEMORY=${HERMES_MEMORY:-4g}   # Hermes ships Chromium; cap a runaway tab on a shared box.
+
+die() { echo "hermes-host: $*" >&2; exit 1; }
+name_ok() { [[ ${1:-} =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "instance name must match [a-z0-9-]+, got '${1:-}'"; }
+c() { echo "hermes-$1"; }
+running() { [ "$(docker inspect -f '{{.State.Running}}' "$(c "$1")" 2>/dev/null)" = true ]; }
+# Run as the in-image `hermes` user (remapped to our uid), so files it writes
+# stay ours. Exec'ing as root would leave root-owned files in the data dir.
+hx() { local n=$1; shift; docker exec "${TTY[@]}" -u hermes -e HOME=/opt/data -w /opt/data "$(c "$n")" "$@"; }
+TTY=(-i); [ -t 0 ] && [ -t 1 ] && TTY=(-it)
+
+up() {
+  local n=$1
+  running "$n" && { echo "already running: $(c "$n")"; return; }
+  docker rm "$(c "$n")" >/dev/null 2>&1 || true
+  mkdir -p "$ROOT/$n"
+  # No --init and no --user: the image's s6 /init must be PID 1 (it reaps
+  # zombies and supervises per-profile gateways), and it remaps its own
+  # `hermes` user to HERMES_UID/GID instead.
+  # Bridge network, not the upstream compose's host network: nothing here needs
+  # to listen on the host (dashboard and API server stay off).
+  docker run -d --name "$(c "$n")" --restart unless-stopped \
+    --memory "$MEMORY" \
+    -e HERMES_UID="$(id -u)" -e HERMES_GID="$(id -g)" \
+    -v "$ROOT/$n:/opt/data" \
+    --label hermes-host.instance="$n" \
+    "$IMAGE" gateway run >/dev/null
+  echo "started: $(c "$n")  data: $ROOT/$n"
+}
+
+cmd=${1:-ls}; shift || true
+case "$cmd" in
+  up)      name_ok "${1:-}"; up "$1" ;;
+  down)    name_ok "${1:-}"; docker rm -f "$(c "$1")" >/dev/null && echo "removed: $(c "$1") (data kept in $ROOT/$1)" ;;
+  restart) name_ok "${1:-}"; docker restart -t 60 "$(c "$1")" >/dev/null && echo "restarted: $(c "$1")" ;;
+  upgrade) name_ok "${1:-}"; docker pull -q "$IMAGE" >/dev/null
+           docker stop -t 60 "$(c "$1")" >/dev/null 2>&1 || true; up "$1" ;;
+  setup)   name_ok "${1:-}"; running "$1" || die "$(c "$1") is not running; run: hermes-host up $1"
+           [ -t 0 ] || die "setup is interactive. Over SSH: ssh -t <host> hermes-host setup $1"
+           hx "$1" hermes setup ;;
+  hermes)  name_ok "${1:-}"; n=$1; shift; running "$n" || die "$(c "$n") is not running"
+           hx "$n" hermes "$@" ;;
+  logs)    name_ok "${1:-}"; n=$1; shift; docker logs --tail 200 "$@" "$(c "$n")" ;;
+  ls|list) docker ps -a --filter label=hermes-host.instance \
+             --format 'table {{.Label "hermes-host.instance"}}\t{{.Status}}\t{{.Image}}' ;;
+  *)       sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac
