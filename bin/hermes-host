@@ -67,8 +67,9 @@ case "$cmd" in
   env)     name_ok "${1:-}"; n=$1; k=${2:-}; [[ $k =~ ^[A-Z][A-Z0-9_]*$ ]] || die "usage: hermes-host env <name> KEY"
            f="$ROOT/$n/.env"; [ -f "$f" ] || die "no $f; run: hermes-host up $n"
            read -rsp "$k for $n (hidden): " v; echo; [ -n "$v" ] || die "empty value"
-           grep -v "^$k=" "$f" > "$f.tmp" || true; printf '%s=%s\n' "$k" "$v" >> "$f.tmp"
-           chmod 600 "$f.tmp"; mv "$f.tmp" "$f"; echo "set $k in $f (restart to apply)" ;;
+           # umask first: the temp file holds the secret and must never exist world-readable.
+           ( umask 077; { grep -v "^$k=" "$f" || true; printf '%s=%s\n' "$k" "$v"; } > "$f.tmp" )
+           mv "$f.tmp" "$f"; echo "set $k in $f (restart to apply)" ;;
   logs)    name_ok "${1:-}"; n=$1; shift; docker logs --tail 200 "$@" "$(c "$n")" ;;
   ls|list) docker ps -a --filter label=hermes-host.instance \
              --format 'table {{.Label "hermes-host.instance"}}\t{{.Status}}\t{{.Image}}' ;;

@@ -21,7 +21,9 @@ if [ -f "$RESTIC_ENV" ]; then set -a; . "$RESTIC_ENV"; set +a; fi
 alert() {
   echo "hermes backup: $*" >&2
   [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${ALERT_CHAT_ID:-}" ] || return 0
-  curl -fsS -m 15 -o /dev/null "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" \
+  # URL via -K on stdin: as an argument the bot token would show in `ps` to every local user.
+  printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TELEGRAM_BOT_TOKEN" |
+  curl -fsS -m 15 -o /dev/null -K - \
     --data-urlencode "chat_id=$ALERT_CHAT_ID" \
     --data-urlencode "text=⚠️ Hermes backup ($(hostname)): $*" || true
 }
