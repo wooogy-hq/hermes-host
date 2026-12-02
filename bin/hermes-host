@@ -4,6 +4,7 @@
 #   hermes-host up <name>          create/start hermes-<name> (gateway mode)
 #   hermes-host setup <name>       interactive `hermes setup` inside it (needs a TTY)
 #   hermes-host hermes <name> …    any hermes CLI command, e.g. `auth add openai-codex`
+#   hermes-host env <name> KEY     set a .env value at a hidden prompt (bot tokens)
 #   hermes-host restart <name>     restart after changing config or tokens
 #   hermes-host logs <name> [-f]
 #   hermes-host down <name>        stop and remove the container; data stays
@@ -62,8 +63,14 @@ case "$cmd" in
            hx "$1" hermes setup ;;
   hermes)  name_ok "${1:-}"; n=$1; shift; running "$n" || die "$(c "$n") is not running"
            hx "$n" hermes "$@" ;;
+  # Secrets are typed at a hidden prompt, never passed as args (shell history, ps).
+  env)     name_ok "${1:-}"; n=$1; k=${2:-}; [[ $k =~ ^[A-Z][A-Z0-9_]*$ ]] || die "usage: hermes-host env <name> KEY"
+           f="$ROOT/$n/.env"; [ -f "$f" ] || die "no $f; run: hermes-host up $n"
+           read -rsp "$k for $n (hidden): " v; echo; [ -n "$v" ] || die "empty value"
+           grep -v "^$k=" "$f" > "$f.tmp" || true; printf '%s=%s\n' "$k" "$v" >> "$f.tmp"
+           chmod 600 "$f.tmp"; mv "$f.tmp" "$f"; echo "set $k in $f (restart to apply)" ;;
   logs)    name_ok "${1:-}"; n=$1; shift; docker logs --tail 200 "$@" "$(c "$n")" ;;
   ls|list) docker ps -a --filter label=hermes-host.instance \
              --format 'table {{.Label "hermes-host.instance"}}\t{{.Status}}\t{{.Image}}' ;;
-  *)       sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *)       sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

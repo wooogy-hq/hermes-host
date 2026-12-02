@@ -59,6 +59,7 @@ approvals:
 hermes-host up <name>          만들기/시작
 hermes-host setup <name>       hermes setup (대화형)
 hermes-host hermes <name> …    아무 hermes 명령 (예: doctor, auth add …, profile list)
+hermes-host env <name> KEY     .env 값을 숨김 입력으로 (봇 토큰 등)
 hermes-host restart <name>
 hermes-host logs <name> [-f]
 hermes-host down <name>        컨테이너 삭제, 데이터는 남김
