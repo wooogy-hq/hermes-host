@@ -18,7 +18,7 @@ set -euo pipefail
 
 # Bump deliberately: pick a tag from https://hub.docker.com/r/nousresearch/hermes-agent/tags
 # and pin its digest, so a re-pull can never change what runs.
-IMAGE=${HERMES_IMAGE:-nousresearch/hermes-agent:v0.23.3@sha256:3e9fe4c6ef36490f43aa0d0d80f9df64e9c92a576eee3042f1a97c8813c05355}
+IMAGE=${HERMES_IMAGE:-nousresearch/hermes-agent:v0.23.5@sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854}
 ROOT=${HERMES_ROOT:-$HOME/hermes}
 MEMORY=${HERMES_MEMORY:-4g}   # Hermes ships Chromium; cap a runaway tab on a shared box.
 

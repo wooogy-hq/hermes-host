@@ -2,7 +2,7 @@
 
 홈서버에서 [Hermes Agent](https://github.com/NousResearch/hermes-agent)를 **인스턴스(용도)마다 컨테이너 하나씩** 띄우는 비공개 래퍼다. `openclaw-host`에서 운영하며 배운 것(실행 스크립트, NAS·S3 백업)을 Hermes 공식 이미지 위로 옮겼다.
 
-- 이미지: `nousresearch/hermes-agent:v0.23.3` (digest 고정, [bin/hermes-host](bin/hermes-host) 맨 위 `IMAGE`)
+- 이미지: `nousresearch/hermes-agent:v0.23.5` (digest 고정, [bin/hermes-host](bin/hermes-host) 맨 위 `IMAGE`)
 - 데이터: `~/hermes/<인스턴스>/` → 컨테이너의 `/opt/data` (Hermes home: 설정, `.env`, 메모리, 스킬, 세션 DB)
 - 컨테이너 이름: `hermes-<인스턴스>`
 
@@ -76,7 +76,7 @@ hermes-host ls
 ~/hermes-host/bin/hermes-host upgrade business
 ```
 
-Hermes는 릴리스가 잦다(2026-11에만 v0.23.0~0.23.3). 업그레이드 전에 백업을 한 번 돌릴 것.
+Hermes는 릴리스가 잦다(2026-11에만 v0.23.0~0.23.5). 업그레이드 전에 백업을 한 번 돌릴 것.
 
 ## 백업
 
